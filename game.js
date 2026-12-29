@@ -22,6 +22,8 @@ const gameState = {
   score: 0,
   levelTime: 0,
   timeBonus: 0,
+  rescueCombo: 0,
+  rescueComboTimer: 0,
 };
 
 let floatingTexts = [];
@@ -64,7 +66,6 @@ const boomerang = {
   isCharging: false,
   charge: 0,
   catchFlash: 0,
-  throwCombo: 0,
 };
 
 const LEVEL_CONFIGS = [
@@ -352,11 +353,11 @@ function startLevel(levelId) {
   boomerang.isCharging = false;
   boomerang.charge = 0;
   boomerang.catchFlash = 0;
-  boomerang.throwCombo = 0;
-
   gameState.score = 0;
   gameState.levelTime = 0;
   gameState.timeBonus = 0;
+  gameState.rescueCombo = 0;
+  gameState.rescueComboTimer = 0;
   floatingTexts = [];
   setState(GAME_STATES.PLAYING);
 }
@@ -448,7 +449,6 @@ function throwBoomerang(targetX, targetY, charge = 0) {
   boomerang.spin = 0;
   boomerang.phase = "OUT";
   boomerang.distanceTraveled = 0;
-  boomerang.throwCombo = 0;
 }
 
 function updateBoomerang(dt) {
@@ -571,6 +571,13 @@ function setState(newState) {
 function updateSurvivors(dt) {
   let remaining = 0;
 
+  if (gameState.rescueComboTimer > 0) {
+    gameState.rescueComboTimer = Math.max(0, gameState.rescueComboTimer - dt);
+    if (gameState.rescueComboTimer === 0) {
+      gameState.rescueCombo = 0;
+    }
+  }
+
   for (const s of survivors) {
     if (s.rescued) {
       if (s.rescueAnim > 0) {
@@ -588,14 +595,41 @@ function updateSurvivors(dt) {
     if (hitByBoomerang || hitByPlayer) {
       s.rescued = true;
       s.rescueAnim = 1;
+
+      gameState.rescueCombo =
+        gameState.rescueComboTimer > 0 ? gameState.rescueCombo + 1 : 1;
+      gameState.rescueComboTimer = 2.5;
+
+      const rescuePoints = 100;
+      const comboBonus = (gameState.rescueCombo - 1) * 50;
+      const points = rescuePoints + comboBonus;
+      gameState.score += points;
+
+      floatingTexts.push({
+        text: `+${points}${gameState.rescueCombo > 1 ? ` x${gameState.rescueCombo}` : ""}`,
+        x: s.x,
+        y: s.y - 24,
+        life: 1,
+        color: gameState.rescueCombo > 1 ? "#ffb703" : "#2ec4b6",
+      });
     } else {
       remaining++;
     }
   }
 
   if (survivors.length > 0 && remaining === 0) {
+    gameState.timeBonus = Math.max(0, Math.round((120 - gameState.levelTime) * 10));
+    gameState.score += gameState.timeBonus;
     setState(GAME_STATES.LEVEL_COMPLETE);
   }
+}
+
+function updateFloatingTexts(dt) {
+  for (const ft of floatingTexts) {
+    ft.y -= 35 * dt;
+    ft.life = Math.max(0, ft.life - dt * 1.25);
+  }
+  floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
 }
 
 function updateHazards(dt) {
@@ -656,10 +690,12 @@ function update(dt) {
     case GAME_STATES.MENU:
       break;
     case GAME_STATES.PLAYING:
+      gameState.levelTime += dt;
       updatePlayer(dt);
       updateBoomerang(dt);
       updateHazards(dt);
       updateSurvivors(dt);
+      updateFloatingTexts(dt);
       break;
     case GAME_STATES.PAUSED:
       break;
