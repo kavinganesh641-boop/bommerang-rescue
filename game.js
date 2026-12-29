@@ -431,6 +431,7 @@ function createSurvivor(x, y) {
 function startLevel(levelId) {
   getAudioContext();
   startMusic();
+  canvas.focus({ preventScroll: true });
   gameState.selectedLevel = levelId;
   const layout = LEVEL_LAYOUTS[levelId];
 
@@ -513,6 +514,11 @@ window.addEventListener("mouseup", (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
+  const gameKeys = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"];
+  if (gameKeys.includes(e.key.toLower()) && gameState.current === GAME_STATES.PLAYING) {
+    e.preventDefault();
+  }
+
   keys[e.key.toLowerCase()] = true;
 
   if (e.key.toLowerCase() === "m" && !e.repeat) {
@@ -538,6 +544,25 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("keyup", (e) => {
   keys[e.key.toLowerCase()] = false;
+});
+
+window.addEventListener("blur", () => {
+  for (const key of Object.keys(keys)) {
+    keys[key] = false;
+  }
+  boomerang.isCharging = false;
+  boomerang.charge = 0;
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    gameState.lastTime = 0;
+    for (const key of Object.keys(keys)) {
+      keys[key] = false;
+    }
+    boomerang.isCharging = false;
+    boomerang.charge = 0;
+  }
 });
 
 function throwBoomerang(targetX, targetY, charge = 0) {
@@ -748,7 +773,14 @@ function updateFloatingTexts(dt) {
     ft.y -= 35 * dt;
     ft.life = Math.max(0, ft.life - dt * 1.25);
   }
-  floatingTexts = floatingTexts.filter((ft) => ft.life > 0);
+
+  let writeIndex = 0;
+  for (let readIndex = 0; readIndex < floatingTexts.length; readIndex++) {
+    if (floatingTexts[readIndex].life > 0) {
+      floatingTexts[writeIndex++] = floatingTexts[readIndex];
+    }
+  }
+  floatingTexts.length = writeIndex;
 }
 
 function updateHazards(dt) {
@@ -1274,8 +1306,10 @@ function gameLoop(timestamp) {
   const dt = Math.min((timestamp - gameState.lastTime) / 1000, 0.05);
   gameState.lastTime = timestamp;
 
-  update(dt);
-  render();
+  if (!document.hidden) {
+    update(dt);
+    render();
+  }
 
   requestAnimationFrame(gameLoop);
 }
