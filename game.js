@@ -257,6 +257,35 @@ const LEVEL_LAYOUTS = {
       { x: 790, y: 500 },
     ],
   },
+  hard: {
+    bgTint: "rgba(230, 57, 70, 0.05)",
+    playerSpawn: { x: 450, y: 530 },
+    obstacles: [
+      { x: 160, y: 120, w: 36, h: 240, type: "wall" },
+      { x: 704, y: 120, w: 36, h: 240, type: "wall" },
+      { x: 310, y: 190, w: 280, h: 36, type: "wall" },
+      { x: 310, y: 360, w: 280, h: 36, type: "wall" },
+      { x: 220, y: 440, w: 120, h: 42, type: "water" },
+      { x: 560, y: 440, w: 120, h: 42, type: "water" },
+      { x: 390, y: 80, w: 120, h: 42, type: "water" },
+    ],
+    hazards: [
+      { startX: 100, startY: 100, endX: 100, endY: 500, speed: 185 },
+      { startX: 800, startY: 100, endX: 800, endY: 500, speed: 185 },
+      { startX: 250, startY: 280, endX: 650, endY: 280, speed: 210 },
+      { startX: 240, startY: 150, endX: 660, endY: 150, speed: 175 },
+      { startX: 240, startY: 415, endX: 660, endY: 415, speed: 195 },
+    ],
+    survivors: [
+      { x: 85, y: 90 },
+      { x: 815, y: 90 },
+      { x: 450, y: 150 },
+      { x: 255, y: 280 },
+      { x: 645, y: 280 },
+      { x: 110, y: 510 },
+      { x: 790, y: 510 },
+    ],
+  },
 };
 
 function createHazard(cfg) {
