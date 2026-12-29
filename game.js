@@ -16,9 +16,103 @@ const GAME_STATES = {
 const gameState = {
   current: GAME_STATES.MENU,
   selectedLevel: "easy",
+  hoveredLevel: null,
   lastTime: 0,
   elapsedTime: 0,
 };
+
+const LEVEL_CONFIGS = [
+  {
+    id: "easy",
+    name: "EASY",
+    title: "Sunny Meadow",
+    description: "3 Survivors • Gentle Hazards",
+    color: "#2ec4b6",
+  },
+  {
+    id: "medium",
+    name: "MEDIUM",
+    title: "Canyon Ruins",
+    description: "5 Survivors • Faster Patrols",
+    color: "#ffb703",
+  },
+  {
+    id: "hard",
+    name: "HARD",
+    title: "Volcanic Fortress",
+    description: "7 Survivors • Intense Traps",
+    color: "#e63946",
+  },
+];
+
+const CARD_WIDTH = 220;
+const CARD_HEIGHT = 170;
+const CARD_GAP = 30;
+
+function getMenuCardRects() {
+  const totalWidth = LEVEL_CONFIGS.length * CARD_WIDTH + (LEVEL_CONFIGS.length - 1) * CARD_GAP;
+  const startX = (GAME_WIDTH - totalWidth) / 2;
+  const startY = 235;
+  return LEVEL_CONFIGS.map((cfg, i) => ({
+    ...cfg,
+    x: startX + i * (CARD_WIDTH + CARD_GAP),
+    y: startY,
+    w: CARD_WIDTH,
+    h: CARD_HEIGHT,
+  }));
+}
+
+function getCanvasMousePos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = GAME_WIDTH / rect.width;
+  const scaleY = GAME_HEIGHT / rect.height;
+  return {
+    x: (e.clientX - rect.left) * scaleX,
+    y: (e.clientY - rect.top) * scaleY,
+  };
+}
+
+function isPointInRect(px, py, r) {
+  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+}
+
+function startLevel(levelId) {
+  gameState.selectedLevel = levelId;
+  setState(GAME_STATES.PLAYING);
+}
+
+canvas.addEventListener("mousemove", (e) => {
+  if (gameState.current !== GAME_STATES.MENU) {
+    gameState.hoveredLevel = null;
+    canvas.style.cursor = "default";
+    return;
+  }
+  const pos = getCanvasMousePos(e);
+  const cards = getMenuCardRects();
+  const hovered = cards.find((c) => isPointInRect(pos.x, pos.y, c));
+  gameState.hoveredLevel = hovered ? hovered.id : null;
+  canvas.style.cursor = hovered ? "pointer" : "default";
+});
+
+canvas.addEventListener("click", (e) => {
+  if (gameState.current !== GAME_STATES.MENU) return;
+  const pos = getCanvasMousePos(e);
+  const cards = getMenuCardRects();
+  const clicked = cards.find((c) => isPointInRect(pos.x, pos.y, c));
+  if (clicked) {
+    startLevel(clicked.id);
+  }
+});
+
+window.addEventListener("keydown", (e) => {
+  if (gameState.current === GAME_STATES.MENU) {
+    if (e.key === "1") startLevel("easy");
+    if (e.key === "2") startLevel("medium");
+    if (e.key === "3") startLevel("hard");
+  } else if (gameState.current === GAME_STATES.PLAYING && e.key === "Escape") {
+    setState(GAME_STATES.MENU);
+  }
+});
 
 function setState(newState) {
   gameState.current = newState;
@@ -64,20 +158,77 @@ function drawBackground() {
   }
 }
 
+function drawRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function renderMenu() {
+  ctx.fillStyle = "#ffb703";
+  ctx.font = "bold 48px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("BOOMERANG RESCUE", GAME_WIDTH / 2, 115);
+
+  ctx.fillStyle = "#adb5bd";
+  ctx.font = "18px Segoe UI, sans-serif";
+  ctx.fillText("Select a difficulty level to begin your rescue mission", GAME_WIDTH / 2, 160);
+
+  const cards = getMenuCardRects();
+  cards.forEach((card, index) => {
+    const isHovered = gameState.hoveredLevel === card.id;
+    const lift = isHovered ? -6 : 0;
+
+    ctx.save();
+    ctx.fillStyle = isHovered ? "#1b263b" : "#131d33";
+    ctx.strokeStyle = isHovered ? card.color : "#415a77";
+    ctx.lineWidth = isHovered ? 3 : 1.5;
+    drawRoundRect(card.x, card.y + lift, card.w, card.h, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = card.color;
+    ctx.font = "bold 22px Segoe UI, sans-serif";
+    ctx.fillText(card.name, card.x + card.w / 2, card.y + lift + 45);
+
+    ctx.fillStyle = "#e0e1dd";
+    ctx.font = "600 16px Segoe UI, sans-serif";
+    ctx.fillText(card.title, card.x + card.w / 2, card.y + lift + 82);
+
+    ctx.fillStyle = "#8d99ae";
+    ctx.font = "13px Segoe UI, sans-serif";
+    ctx.fillText(card.description, card.x + card.w / 2, card.y + lift + 114);
+
+    ctx.fillStyle = card.color;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(`Press [${index + 1}] or Click`, card.x + card.w / 2, card.y + lift + 146);
+    ctx.restore();
+  });
+
+  ctx.fillStyle = "#778da9";
+  ctx.font = "14px Segoe UI, sans-serif";
+  ctx.fillText("Controls: WASD / Arrows to Move • Mouse to Aim & Throw Boomerang", GAME_WIDTH / 2, 475);
+}
+
+function renderPlaying() {
+  const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
+  ctx.fillStyle = level.color;
+  ctx.font = "bold 28px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`${level.name} — ${level.title}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 12);
+
+  ctx.fillStyle = "#8d99ae";
+  ctx.font = "16px Segoe UI, sans-serif";
+  ctx.fillText("Press ESC to return to Main Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
+}
+
 function render() {
   drawBackground();
 
-  ctx.fillStyle = "#ffb703";
-  ctx.font = "bold 42px Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("BOOMERANG RESCUE", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
-
-  ctx.fillStyle = "#8d99ae";
-  ctx.font = "18px Segoe UI, sans-serif";
-  const pulse = 0.65 + 0.35 * Math.sin(gameState.elapsedTime * 3);
-  ctx.globalAlpha = pulse;
-  ctx.fillText(`State: ${gameState.current} — Engine Ready`, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
-  ctx.globalAlpha = 1;
+  if (gameState.current === GAME_STATES.MENU) {
+    renderMenu();
+  } else if (gameState.current === GAME_STATES.PLAYING) {
+    renderPlaying();
+  }
 }
 
 function gameLoop(timestamp) {
