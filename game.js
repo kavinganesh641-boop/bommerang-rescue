@@ -22,6 +22,7 @@ const gameState = {
 };
 
 const keys = {};
+const mouse = { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2 };
 
 const player = {
   x: GAME_WIDTH / 2,
@@ -95,12 +96,15 @@ function startLevel(levelId) {
 }
 
 canvas.addEventListener("mousemove", (e) => {
+  const pos = getCanvasMousePos(e);
+  mouse.x = pos.x;
+  mouse.y = pos.y;
+
   if (gameState.current !== GAME_STATES.MENU) {
     gameState.hoveredLevel = null;
-    canvas.style.cursor = "default";
+    canvas.style.cursor = gameState.current === GAME_STATES.PLAYING ? "none" : "default";
     return;
   }
-  const pos = getCanvasMousePos(e);
   const cards = getMenuCardRects();
   const hovered = cards.find((c) => isPointInRect(pos.x, pos.y, c));
   gameState.hoveredLevel = hovered ? hovered.id : null;
@@ -148,9 +152,9 @@ function updatePlayer(dt) {
     dy /= len;
     player.x += dx * player.speed * dt;
     player.y += dy * player.speed * dt;
-    player.angle = Math.atan2(dy, dx);
   }
 
+  player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
   player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(GAME_HEIGHT - player.radius, player.y));
 }
@@ -280,6 +284,58 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawAimPreview() {
+  const dx = mouse.x - player.x;
+  const dy = mouse.y - player.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1) return;
+
+  const maxRange = 280;
+  const previewLen = Math.min(dist, maxRange);
+  const nx = dx / dist;
+  const ny = dy / dist;
+  const endX = player.x + nx * previewLen;
+  const endY = player.y + ny * previewLen;
+
+  // Dashed trajectory line
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 183, 3, 0.45)";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([7, 7]);
+  ctx.lineDashOffset = -gameState.elapsedTime * 40;
+  ctx.beginPath();
+  ctx.moveTo(player.x, player.y);
+  ctx.lineTo(endX, endY);
+  ctx.stroke();
+
+  // Custom aiming reticle at mouse
+  ctx.setLineDash([]);
+  ctx.translate(mouse.x, mouse.y);
+  ctx.strokeStyle = "#ffb703";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-16, 0);
+  ctx.lineTo(-7, 0);
+  ctx.moveTo(7, 0);
+  ctx.lineTo(16, 0);
+  ctx.moveTo(0, -16);
+  ctx.lineTo(0, -7);
+  ctx.moveTo(0, 7);
+  ctx.lineTo(0, 16);
+  ctx.stroke();
+
+  ctx.fillStyle = "#ffb703";
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
   ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
@@ -287,6 +343,7 @@ function renderPlaying() {
   ctx.textAlign = "left";
   ctx.fillText(`${level.name} — ${level.title} (ESC: Menu)`, 20, 32);
 
+  drawAimPreview();
   drawPlayer();
 }
 
