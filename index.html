@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0d1b2a" />
+  <meta
+    name="description"
+    content="Boomerang Rescue is a canvas-based action rescue game."
+  />
   <title>Boomerang Rescue</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -13,7 +18,16 @@
       <p class="subtitle">2D Action Rescue Game</p>
     </header>
     <main class="canvas-container">
-      <canvas id="gameCanvas" width="900" height="600"></canvas>
+      <canvas
+        id="gameCanvas"
+        width="900"
+        height="600"
+        tabindex="0"
+        role="application"
+        aria-label="Boomerang Rescue game. Use WASD or arrow keys to move, mouse to aim and throw, and M to toggle music."
+      >
+        Your browser does not support the canvas element required to play Boomerang Rescue.
+      </canvas>
     </main>
   </div>
   <script src="game.js"></script>

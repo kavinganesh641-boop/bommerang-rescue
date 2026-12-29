@@ -9,9 +9,11 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 12px;
   background: radial-gradient(circle at top, #1b263b 0%, #0d1b2a 70%);
   color: #e0e1dd;
   font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  overflow-x: hidden;
 }
 
 .game-wrapper {
@@ -20,6 +22,7 @@ body {
   align-items: center;
   gap: 12px;
   padding: 16px;
+  width: min(100%, 960px);
 }
 
 .game-header {
@@ -40,6 +43,7 @@ body {
 }
 
 .canvas-container {
+  width: 100%;
   border: 2px solid #415a77;
   border-radius: 10px;
   overflow: hidden;
@@ -49,6 +53,70 @@ body {
 
 #gameCanvas {
   display: block;
+  width: 100%;
   max-width: 100%;
   height: auto;
+  aspect-ratio: 3 / 2;
+  touch-action: none;
+  outline-offset: -4px;
+}
+
+#gameCanvas:focus-visible {
+  outline: 3px solid #ffb703;
+}
+
+@media (max-width: 600px) {
+  body {
+    padding: 0;
+  }
+
+  .game-wrapper {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .game-header h1 {
+    font-size: clamp(1.45rem, 8vw, 2rem);
+  }
+
+  .subtitle {
+    font-size: 0.82rem;
+  }
+
+  .canvas-container {
+    border-radius: 6px;
+  }
+}
+
+@media (max-height: 650px) and (orientation: landscape) {
+  body {
+    padding: 4px;
+  }
+
+  .game-wrapper {
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .game-header h1 {
+    font-size: 1.35rem;
+  }
+
+  .subtitle {
+    display: none;
+  }
+
+  .canvas-container {
+    width: min(100%, 123vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+
+  .game-header h1 {
+    text-shadow: none;
+  }
 }

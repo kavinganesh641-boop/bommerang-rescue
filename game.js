@@ -484,6 +484,7 @@ canvas.addEventListener("mousemove", (e) => {
 });
 
 canvas.addEventListener("click", (e) => {
+  canvas.focus();
   const pos = getCanvasMousePos(e);
   if (gameState.current === GAME_STATES.MENU) {
     const cards = getMenuCardRects();
