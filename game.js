@@ -21,6 +21,16 @@ const gameState = {
   elapsedTime: 0,
 };
 
+const keys = {};
+
+const player = {
+  x: GAME_WIDTH / 2,
+  y: GAME_HEIGHT / 2,
+  radius: 18,
+  speed: 260,
+  angle: 0,
+};
+
 const LEVEL_CONFIGS = [
   {
     id: "easy",
@@ -78,6 +88,9 @@ function isPointInRect(px, py, r) {
 
 function startLevel(levelId) {
   gameState.selectedLevel = levelId;
+  player.x = GAME_WIDTH / 2;
+  player.y = GAME_HEIGHT / 2;
+  player.angle = 0;
   setState(GAME_STATES.PLAYING);
 }
 
@@ -105,6 +118,8 @@ canvas.addEventListener("click", (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
+  keys[e.key.toLowerCase()] = true;
+
   if (gameState.current === GAME_STATES.MENU) {
     if (e.key === "1") startLevel("easy");
     if (e.key === "2") startLevel("medium");
@@ -113,6 +128,32 @@ window.addEventListener("keydown", (e) => {
     setState(GAME_STATES.MENU);
   }
 });
+
+window.addEventListener("keyup", (e) => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+function updatePlayer(dt) {
+  let dx = 0;
+  let dy = 0;
+
+  if (keys["w"] || keys["arrowup"]) dy -= 1;
+  if (keys["s"] || keys["arrowdown"]) dy += 1;
+  if (keys["a"] || keys["arrowleft"]) dx -= 1;
+  if (keys["d"] || keys["arrowright"]) dx += 1;
+
+  if (dx !== 0 || dy !== 0) {
+    const len = Math.hypot(dx, dy);
+    dx /= len;
+    dy /= len;
+    player.x += dx * player.speed * dt;
+    player.y += dy * player.speed * dt;
+    player.angle = Math.atan2(dy, dx);
+  }
+
+  player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
+  player.y = Math.max(player.radius, Math.min(GAME_HEIGHT - player.radius, player.y));
+}
 
 function setState(newState) {
   gameState.current = newState;
@@ -125,6 +166,7 @@ function update(dt) {
     case GAME_STATES.MENU:
       break;
     case GAME_STATES.PLAYING:
+      updatePlayer(dt);
       break;
     case GAME_STATES.PAUSED:
       break;
@@ -209,16 +251,43 @@ function renderMenu() {
   ctx.fillText("Controls: WASD / Arrows to Move • Mouse to Aim & Throw Boomerang", GAME_WIDTH / 2, 475);
 }
 
+function drawPlayer() {
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.angle);
+
+  // Soft shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.arc(2, 4, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rescuer body
+  ctx.fillStyle = "#4cc9f0";
+  ctx.strokeStyle = "#e0fbfc";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Facing visor
+  ctx.fillStyle = "#0b132b";
+  ctx.beginPath();
+  ctx.arc(6, 0, 7, -Math.PI / 2.2, Math.PI / 2.2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
-  ctx.fillStyle = level.color;
-  ctx.font = "bold 28px Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(`${level.name} — ${level.title}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 12);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.font = "bold 18px Segoe UI, sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(`${level.name} — ${level.title} (ESC: Menu)`, 20, 32);
 
-  ctx.fillStyle = "#8d99ae";
-  ctx.font = "16px Segoe UI, sans-serif";
-  ctx.fillText("Press ESC to return to Main Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
+  drawPlayer();
 }
 
 function render() {
