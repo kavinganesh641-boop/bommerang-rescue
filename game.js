@@ -43,7 +43,15 @@ const boomerang = {
   phase: "OUT",
   distanceTraveled: 0,
   maxRange: 300,
+  baseRange: 200,
+  maxChargeBonus: 220,
   speed: 540,
+  baseSpeed: 480,
+  cooldown: 0,
+  cooldownDuration: 0.25,
+  isCharging: false,
+  charge: 0,
+  catchFlash: 0,
 };
 
 const LEVEL_CONFIGS = [
@@ -107,6 +115,10 @@ function startLevel(levelId) {
   player.y = GAME_HEIGHT / 2;
   player.angle = 0;
   boomerang.active = false;
+  boomerang.cooldown = 0;
+  boomerang.isCharging = false;
+  boomerang.charge = 0;
+  boomerang.catchFlash = 0;
   setState(GAME_STATES.PLAYING);
 }
 
@@ -134,9 +146,24 @@ canvas.addEventListener("click", (e) => {
     if (clicked) {
       startLevel(clicked.id);
     }
-  } else if (gameState.current === GAME_STATES.PLAYING && !boomerang.active) {
-    throwBoomerang(pos.x, pos.y);
   }
+});
+
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || gameState.current !== GAME_STATES.PLAYING) return;
+  if (!boomerang.active && boomerang.cooldown <= 0) {
+    boomerang.isCharging = true;
+    boomerang.charge = 0;
+  }
+});
+
+window.addEventListener("mouseup", (e) => {
+  if (e.button !== 0 || !boomerang.isCharging) return;
+  boomerang.isCharging = false;
+  if (gameState.current === GAME_STATES.PLAYING && !boomerang.active && boomerang.cooldown <= 0) {
+    throwBoomerang(mouse.x, mouse.y, boomerang.charge);
+  }
+  boomerang.charge = 0;
 });
 
 window.addEventListener("keydown", (e) => {
@@ -155,12 +182,16 @@ window.addEventListener("keyup", (e) => {
   keys[e.key.toLowerCase()] = false;
 });
 
-function throwBoomerang(targetX, targetY) {
+function throwBoomerang(targetX, targetY, charge = 0) {
   const dx = targetX - player.x;
   const dy = targetY - player.y;
   const dist = Math.hypot(dx, dy) || 1;
   const nx = dx / dist;
   const ny = dy / dist;
+
+  const power = Math.max(0, Math.min(1, charge));
+  boomerang.maxRange = boomerang.baseRange + power * boomerang.maxChargeBonus;
+  boomerang.speed = boomerang.baseSpeed + power * 180;
 
   boomerang.active = true;
   boomerang.x = player.x + nx * (player.radius + 6);
@@ -173,6 +204,16 @@ function throwBoomerang(targetX, targetY) {
 }
 
 function updateBoomerang(dt) {
+  if (boomerang.cooldown > 0) {
+    boomerang.cooldown = Math.max(0, boomerang.cooldown - dt);
+  }
+  if (boomerang.catchFlash > 0) {
+    boomerang.catchFlash = Math.max(0, boomerang.catchFlash - dt);
+  }
+  if (boomerang.isCharging) {
+    boomerang.charge = Math.min(1, boomerang.charge + dt / 0.7);
+  }
+
   if (!boomerang.active) return;
 
   boomerang.spin += 20 * dt;
@@ -213,6 +254,8 @@ function updateBoomerang(dt) {
 
     if (dist <= player.radius + boomerang.radius) {
       boomerang.active = false;
+      boomerang.cooldown = boomerang.cooldownDuration;
+      boomerang.catchFlash = 0.25;
       return;
     }
 
@@ -342,6 +385,38 @@ function renderMenu() {
 }
 
 function drawPlayer() {
+  // Catch flash ring
+  if (boomerang.catchFlash > 0) {
+    const alpha = boomerang.catchFlash / 0.25;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 183, 3, ${alpha})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius + 10 * (1 - alpha) + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Charge or cooldown ring around player
+  if (boomerang.isCharging && boomerang.charge > 0) {
+    ctx.save();
+    ctx.strokeStyle = "#ffb703";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * boomerang.charge);
+    ctx.stroke();
+    ctx.restore();
+  } else if (boomerang.cooldown > 0) {
+    const ratio = 1 - boomerang.cooldown / boomerang.cooldownDuration;
+    ctx.save();
+    ctx.strokeStyle = "rgba(141, 153, 174, 0.7)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
@@ -376,7 +451,7 @@ function drawAimPreview() {
   const dist = Math.hypot(dx, dy);
   if (dist < 1) return;
 
-  const maxRange = 280;
+  const maxRange = boomerang.baseRange + boomerang.charge * boomerang.maxChargeBonus;
   const previewLen = Math.min(dist, maxRange);
   const nx = dx / dist;
   const ny = dy / dist;
