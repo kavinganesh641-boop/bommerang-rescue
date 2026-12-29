@@ -27,6 +27,109 @@ const gameState = {
 };
 
 let floatingTexts = [];
+let audioContext = null;
+let musicTimer = null;
+let musicStep = 0;
+const audioSettings = {
+  enabled: true,
+  musicEnabled: true,
+  volume: 0.16,
+};
+
+function getAudioContext() {
+  if (!audioContext) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return null;
+    audioContext = new AudioContext();
+  }
+  if (audioContext.state === "suspended") {
+    audioContext.resume();
+  }
+  return audioContext;
+}
+
+function playTone(frequency, duration, options = {}) {
+  const context = getAudioContext();
+  if (!context || !audioSettings.enabled) return;
+
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  const now = context.currentTime + (options.delay || 0);
+  const volume = audioSettings.volume * (options.volume || 1);
+
+  oscillator.type = options.type || "sine";
+  oscillator.frequency.setValueAtTime(frequency, now);
+  if (options.endFrequency) {
+    oscillator.frequency.exponentialRampToValueAtTime(options.endFrequency, now + duration);
+  }
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(Math.max(volume, 0.0002), now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start(now);
+  oscillator.stop(now + duration + 0.02);
+}
+
+function playSfx(name) {
+  if (!audioSettings.enabled) return;
+
+  switch (name) {
+    case "throw":
+      playTone(280, 0.14, { endFrequency: 520, type: "triangle", volume: 0.7 });
+      break;
+    case "catch":
+      playTone(620, 0.12, { endFrequency: 840, type: "sine", volume: 0.6 });
+      break;
+    case "rescue":
+      playTone(660, 0.16, { type: "sine", volume: 0.8 });
+      playTone(880, 0.18, { delay: 0.08, type: "sine", volume: 0.7 });
+      break;
+    case "hit":
+      playTone(160, 0.28, { endFrequency: 70, type: "sawtooth", volume: 0.8 });
+      break;
+    case "complete":
+      [523, 659, 784].forEach((frequency, index) =>
+        playTone(frequency, 0.3, { delay: index * 0.12, type: "triangle", volume: 0.8 })
+      );
+      break;
+    case "gameOver":
+      playTone(330, 0.32, { endFrequency: 220, type: "triangle", volume: 0.8 });
+      playTone(220, 0.45, { delay: 0.25, endFrequency: 110, type: "triangle", volume: 0.8 });
+      break;
+  }
+}
+
+function startMusic() {
+  if (musicTimer || !audioSettings.musicEnabled) return;
+  getAudioContext();
+  const notes = [110, 146.83, 164.81, 146.83, 130.81, 146.83, 164.81, 196];
+  musicTimer = window.setInterval(() => {
+    if (!audioSettings.enabled || !audioSettings.musicEnabled) return;
+    const note = notes[musicStep % notes.length];
+    playTone(note, 0.34, { type: "triangle", volume: 0.24 });
+    if (musicStep % 2 === 0) {
+      playTone(note / 2, 0.45, { type: "sine", volume: 0.18 });
+    }
+    musicStep++;
+  }, 420);
+}
+
+function stopMusic() {
+  if (!musicTimer) return;
+  window.clearInterval(musicTimer);
+  musicTimer = null;
+}
+
+function toggleMusic() {
+  audioSettings.musicEnabled = !audioSettings.musicEnabled;
+  if (audioSettings.musicEnabled) {
+    startMusic();
+  } else {
+    stopMusic();
+  }
+}
 
 const keys = {};
 const mouse = { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2 };
@@ -326,6 +429,8 @@ function createSurvivor(x, y) {
 }
 
 function startLevel(levelId) {
+  getAudioContext();
+  startMusic();
   gameState.selectedLevel = levelId;
   const layout = LEVEL_LAYOUTS[levelId];
 
@@ -409,6 +514,10 @@ window.addEventListener("mouseup", (e) => {
 window.addEventListener("keydown", (e) => {
   keys[e.key.toLowerCase()] = true;
 
+  if (e.key.toLowerCase() === "m" && !e.repeat) {
+    toggleMusic();
+  }
+
   if (gameState.current === GAME_STATES.MENU) {
     if (e.key === "1") startLevel("easy");
     if (e.key === "2") startLevel("medium");
@@ -431,6 +540,7 @@ window.addEventListener("keyup", (e) => {
 });
 
 function throwBoomerang(targetX, targetY, charge = 0) {
+  playSfx("throw");
   const dx = targetX - player.x;
   const dy = targetY - player.y;
   const dist = Math.hypot(dx, dy) || 1;
@@ -522,6 +632,7 @@ function updateBoomerang(dt) {
       boomerang.active = false;
       boomerang.cooldown = boomerang.cooldownDuration;
       boomerang.catchFlash = 0.25;
+      playSfx("catch");
       return;
     }
 
@@ -565,6 +676,12 @@ function updatePlayer(dt) {
 }
 
 function setState(newState) {
+  if (newState === gameState.current) return;
+  if (newState === GAME_STATES.LEVEL_COMPLETE) {
+    playSfx("complete");
+  } else if (newState === GAME_STATES.GAME_OVER) {
+    playSfx("gameOver");
+  }
   gameState.current = newState;
 }
 
@@ -595,6 +712,7 @@ function updateSurvivors(dt) {
     if (hitByBoomerang || hitByPlayer) {
       s.rescued = true;
       s.rescueAnim = 1;
+      playSfx("rescue");
 
       gameState.rescueCombo =
         gameState.rescueComboTimer > 0 ? gameState.rescueCombo + 1 : 1;
@@ -669,7 +787,7 @@ function updateHazards(dt) {
       player.health = Math.max(0, player.health - 1);
       player.hitFlash = 0.4;
       player.invincibleTimer = 1.2;
-
+      playSfx("hit");
       const dx = player.x - h.x;
       const dy = player.y - h.y;
       const dist = Math.hypot(dx, dy) || 1;
@@ -778,6 +896,11 @@ function renderMenu() {
   ctx.fillStyle = "#778da9";
   ctx.font = "14px Segoe UI, sans-serif";
   ctx.fillText("Controls: WASD / Arrows to Move • Mouse to Aim & Throw Boomerang", GAME_WIDTH / 2, 475);
+  ctx.fillText(
+    `Music: ${audioSettings.musicEnabled ? "ON" : "OFF"} • Press [M] to toggle`,
+    GAME_WIDTH / 2,
+    500
+  );
 }
 
 function drawPlayer() {
