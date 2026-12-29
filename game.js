@@ -24,6 +24,7 @@ const gameState = {
 const keys = {};
 const mouse = { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2 };
 let survivors = [];
+let obstacles = [];
 
 const player = {
   x: GAME_WIDTH / 2,
@@ -110,15 +111,58 @@ function isPointInRect(px, py, r) {
   return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 }
 
+function isCircleOverlappingRect(cx, cy, cr, r) {
+  const closestX = Math.max(r.x, Math.min(cx, r.x + r.w));
+  const closestY = Math.max(r.y, Math.min(cy, r.y + r.h));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy < cr * cr;
+}
+
+function resolveCircleRectCollision(circle, r) {
+  const closestX = Math.max(r.x, Math.min(circle.x, r.x + r.w));
+  const closestY = Math.max(r.y, Math.min(circle.y, r.y + r.h));
+  const dx = circle.x - closestX;
+  const dy = circle.y - closestY;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq >= circle.radius * circle.radius) return false;
+
+  const dist = Math.sqrt(distSq);
+  if (dist > 0.0001) {
+    const overlap = circle.radius - dist;
+    circle.x += (dx / dist) * overlap;
+    circle.y += (dy / dist) * overlap;
+  } else {
+    // Center is inside rect; push out along shortest axis
+    const leftPen = circle.x - r.x;
+    const rightPen = r.x + r.w - circle.x;
+    const topPen = circle.y - r.y;
+    const bottomPen = r.y + r.h - circle.y;
+    const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+    if (minPen === leftPen) circle.x = r.x - circle.radius;
+    else if (minPen === rightPen) circle.x = r.x + r.w + circle.radius;
+    else if (minPen === topPen) circle.y = r.y - circle.radius;
+    else circle.y = r.y + r.h + circle.radius;
+  }
+  return true;
+}
+
 function spawnSurvivors(count) {
   survivors = [];
   const margin = 80;
   for (let i = 0; i < count; i++) {
     let x, y;
+    let attempts = 0;
     do {
       x = margin + Math.random() * (GAME_WIDTH - margin * 2);
       y = margin + Math.random() * (GAME_HEIGHT - margin * 2);
-    } while (Math.hypot(x - player.x, y - player.y) < 120);
+      attempts++;
+    } while (
+      attempts < 100 &&
+      (Math.hypot(x - player.x, y - player.y) < 120 ||
+        obstacles.some((o) => isCircleOverlappingRect(x, y, 22, o)))
+    );
 
     survivors.push({
       x,
@@ -129,6 +173,14 @@ function spawnSurvivors(count) {
       bobOffset: Math.random() * Math.PI * 2,
     });
   }
+}
+
+function setupDefaultObstacles() {
+  obstacles = [
+    { x: 220, y: 150, w: 40, h: 160, type: "wall" },
+    { x: 640, y: 290, w: 40, h: 160, type: "wall" },
+    { x: 380, y: 110, w: 140, h: 45, type: "water" },
+  ];
 }
 
 function startLevel(levelId) {
@@ -142,6 +194,7 @@ function startLevel(levelId) {
   boomerang.charge = 0;
   boomerang.catchFlash = 0;
 
+  setupDefaultObstacles();
   const count = levelId === "easy" ? 3 : levelId === "medium" ? 5 : 7;
   spawnSurvivors(count);
   setState(GAME_STATES.PLAYING);
@@ -271,6 +324,24 @@ function updateBoomerang(dt) {
       boomerang.y <= boomerang.radius ||
       boomerang.y >= GAME_HEIGHT - boomerang.radius;
 
+    // Ricochet off solid walls
+    for (const obs of obstacles) {
+      if (obs.type !== "wall") continue;
+      if (isCircleOverlappingRect(boomerang.x, boomerang.y, boomerang.radius, obs)) {
+        const closestX = Math.max(obs.x, Math.min(boomerang.x, obs.x + obs.w));
+        const closestY = Math.max(obs.y, Math.min(boomerang.y, obs.y + obs.h));
+        const dx = boomerang.x - closestX;
+        const dy = boomerang.y - closestY;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          boomerang.vx *= -1;
+        } else {
+          boomerang.vy *= -1;
+        }
+        resolveCircleRectCollision(boomerang, obs);
+        break;
+      }
+    }
+
     if (boomerang.distanceTraveled >= boomerang.maxRange || hitEdge) {
       boomerang.phase = "RETURN";
     }
@@ -312,6 +383,10 @@ function updatePlayer(dt) {
   player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
   player.x = Math.max(player.radius, Math.min(GAME_WIDTH - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(GAME_HEIGHT - player.radius, player.y));
+
+  for (const obs of obstacles) {
+    resolveCircleRectCollision(player, obs);
+  }
 }
 
 function setState(newState) {
@@ -628,6 +703,42 @@ function drawSurvivors() {
   }
 }
 
+function drawObstacles() {
+  for (const obs of obstacles) {
+    ctx.save();
+    if (obs.type === "wall") {
+      ctx.fillStyle = "#334155";
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 2;
+      drawRoundRect(obs.x, obs.y, obs.w, obs.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner bevel highlight
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1;
+      drawRoundRect(obs.x + 4, obs.y + 4, obs.w - 8, obs.h - 8, 4);
+      ctx.stroke();
+    } else if (obs.type === "water") {
+      ctx.fillStyle = "rgba(14, 116, 144, 0.55)";
+      ctx.strokeStyle = "#22d3ee";
+      ctx.lineWidth = 1.5;
+      drawRoundRect(obs.x, obs.y, obs.w, obs.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated water ripple lines
+      const waveOffset = Math.sin(gameState.elapsedTime * 3) * 4;
+      ctx.strokeStyle = "rgba(165, 243, 252, 0.35)";
+      ctx.beginPath();
+      ctx.moveTo(obs.x + 12, obs.y + obs.h / 2 + waveOffset);
+      ctx.lineTo(obs.x + obs.w - 12, obs.y + obs.h / 2 - waveOffset);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
   const rescuedCount = survivors.filter((s) => s.rescued).length;
@@ -640,6 +751,7 @@ function renderPlaying() {
     32
   );
 
+  drawObstacles();
   drawSurvivors();
   drawAimPreview();
   drawBoomerang();
