@@ -216,10 +216,72 @@ function setupDefaultHazards() {
   ];
 }
 
+const LEVEL_LAYOUTS = {
+  easy: {
+    bgTint: "rgba(46, 196, 182, 0.04)",
+    playerSpawn: { x: 110, y: 300 },
+    obstacles: [
+      { x: 260, y: 120, w: 36, h: 150, type: "wall" },
+      { x: 260, y: 340, w: 36, h: 150, type: "wall" },
+      { x: 520, y: 200, w: 130, h: 200, type: "water" },
+    ],
+    hazards: [
+      { startX: 430, startY: 120, endX: 430, endY: 480, speed: 95 },
+    ],
+    survivors: [
+      { x: 350, y: 140 },
+      { x: 760, y: 300 },
+      { x: 585, y: 115 },
+    ],
+  },
+};
+
+function createHazard(cfg) {
+  return {
+    x: cfg.startX,
+    y: cfg.startY,
+    startX: cfg.startX,
+    startY: cfg.startY,
+    endX: cfg.endX,
+    endY: cfg.endY,
+    radius: 14,
+    speed: cfg.speed,
+    t: 0,
+    dir: 1,
+    stunnedTimer: 0,
+  };
+}
+
+function createSurvivor(x, y) {
+  return {
+    x,
+    y,
+    radius: 15,
+    rescued: false,
+    rescueAnim: 0,
+    bobOffset: Math.random() * Math.PI * 2,
+  };
+}
+
 function startLevel(levelId) {
   gameState.selectedLevel = levelId;
-  player.x = GAME_WIDTH / 2;
-  player.y = GAME_HEIGHT / 2;
+  const layout = LEVEL_LAYOUTS[levelId];
+
+  if (layout) {
+    player.x = layout.playerSpawn.x;
+    player.y = layout.playerSpawn.y;
+    obstacles = layout.obstacles.map((o) => ({ ...o }));
+    hazards = layout.hazards.map(createHazard);
+    survivors = layout.survivors.map((s) => createSurvivor(s.x, s.y));
+  } else {
+    player.x = GAME_WIDTH / 2;
+    player.y = GAME_HEIGHT / 2;
+    setupDefaultObstacles();
+    setupDefaultHazards();
+    const count = levelId === "medium" ? 5 : 7;
+    spawnSurvivors(count);
+  }
+
   player.angle = 0;
   player.hitFlash = 0;
   boomerang.active = false;
@@ -227,11 +289,6 @@ function startLevel(levelId) {
   boomerang.isCharging = false;
   boomerang.charge = 0;
   boomerang.catchFlash = 0;
-
-  setupDefaultObstacles();
-  setupDefaultHazards();
-  const count = levelId === "easy" ? 3 : levelId === "medium" ? 5 : 7;
-  spawnSurvivors(count);
   setState(GAME_STATES.PLAYING);
 }
 
@@ -868,6 +925,12 @@ function drawHazards() {
 
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
+  const layout = LEVEL_LAYOUTS[gameState.selectedLevel];
+  if (layout && layout.bgTint) {
+    ctx.fillStyle = layout.bgTint;
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+  }
+
   const rescuedCount = survivors.filter((s) => s.rescued).length;
   ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
   ctx.font = "bold 18px Segoe UI, sans-serif";
