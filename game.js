@@ -19,7 +19,12 @@ const gameState = {
   hoveredLevel: null,
   lastTime: 0,
   elapsedTime: 0,
+  score: 0,
+  levelTime: 0,
+  timeBonus: 0,
 };
+
+let floatingTexts = [];
 
 const keys = {};
 const mouse = { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2 };
@@ -59,6 +64,7 @@ const boomerang = {
   isCharging: false,
   charge: 0,
   catchFlash: 0,
+  throwCombo: 0,
 };
 
 const LEVEL_CONFIGS = [
@@ -346,6 +352,12 @@ function startLevel(levelId) {
   boomerang.isCharging = false;
   boomerang.charge = 0;
   boomerang.catchFlash = 0;
+  boomerang.throwCombo = 0;
+
+  gameState.score = 0;
+  gameState.levelTime = 0;
+  gameState.timeBonus = 0;
+  floatingTexts = [];
   setState(GAME_STATES.PLAYING);
 }
 
@@ -436,6 +448,7 @@ function throwBoomerang(targetX, targetY, charge = 0) {
   boomerang.spin = 0;
   boomerang.phase = "OUT";
   boomerang.distanceTraveled = 0;
+  boomerang.throwCombo = 0;
 }
 
 function updateBoomerang(dt) {
@@ -999,6 +1012,18 @@ function drawHazards() {
   }
 }
 
+function drawFloatingTexts() {
+  for (const ft of floatingTexts) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, ft.life);
+    ctx.fillStyle = ft.color;
+    ctx.font = "bold 16px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(ft.text, ft.x, ft.y);
+    ctx.restore();
+  }
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
   const layout = LEVEL_LAYOUTS[gameState.selectedLevel];
@@ -1012,7 +1037,7 @@ function renderPlaying() {
   ctx.font = "bold 18px Segoe UI, sans-serif";
   ctx.textAlign = "left";
   ctx.fillText(
-    `${level.name} — Rescued: ${rescuedCount}/${survivors.length} (ESC: Menu)`,
+    `${level.name} — Rescued: ${rescuedCount}/${survivors.length} • Score: ${gameState.score}`,
     20,
     32
   );
@@ -1023,21 +1048,34 @@ function renderPlaying() {
   drawAimPreview();
   drawBoomerang();
   drawPlayer();
+  drawFloatingTexts();
 }
 
 function renderLevelComplete() {
   renderPlaying();
-  ctx.fillStyle = "rgba(11, 19, 43, 0.78)";
+  ctx.fillStyle = "rgba(11, 19, 43, 0.82)";
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
   ctx.fillStyle = "#2ec4b6";
   ctx.font = "bold 40px Segoe UI, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("ALL SURVIVORS RESCUED!", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
+  ctx.fillText("ALL SURVIVORS RESCUED!", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 55);
+
+  ctx.fillStyle = "#ffb703";
+  ctx.font = "bold 26px Segoe UI, sans-serif";
+  ctx.fillText(`Final Score: ${gameState.score}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 8);
+
+  ctx.fillStyle = "#adb5bd";
+  ctx.font = "16px Segoe UI, sans-serif";
+  ctx.fillText(
+    `Clear Time: ${gameState.levelTime.toFixed(1)}s  •  Time Bonus: +${gameState.timeBonus}`,
+    GAME_WIDTH / 2,
+    GAME_HEIGHT / 2 + 28
+  );
 
   ctx.fillStyle = "#e0e1dd";
   ctx.font = "18px Segoe UI, sans-serif";
-  ctx.fillText("Press Enter or Space to return to Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 25);
+  ctx.fillText("Press Enter or Space to return to Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 72);
 }
 
 function renderGameOver() {
