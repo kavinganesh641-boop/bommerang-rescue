@@ -23,6 +23,7 @@ const gameState = {
 
 const keys = {};
 const mouse = { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2 };
+let survivors = [];
 
 const player = {
   x: GAME_WIDTH / 2,
@@ -109,6 +110,27 @@ function isPointInRect(px, py, r) {
   return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 }
 
+function spawnSurvivors(count) {
+  survivors = [];
+  const margin = 80;
+  for (let i = 0; i < count; i++) {
+    let x, y;
+    do {
+      x = margin + Math.random() * (GAME_WIDTH - margin * 2);
+      y = margin + Math.random() * (GAME_HEIGHT - margin * 2);
+    } while (Math.hypot(x - player.x, y - player.y) < 120);
+
+    survivors.push({
+      x,
+      y,
+      radius: 15,
+      rescued: false,
+      rescueAnim: 0,
+      bobOffset: Math.random() * Math.PI * 2,
+    });
+  }
+}
+
 function startLevel(levelId) {
   gameState.selectedLevel = levelId;
   player.x = GAME_WIDTH / 2;
@@ -119,6 +141,9 @@ function startLevel(levelId) {
   boomerang.isCharging = false;
   boomerang.charge = 0;
   boomerang.catchFlash = 0;
+
+  const count = levelId === "easy" ? 3 : levelId === "medium" ? 5 : 7;
+  spawnSurvivors(count);
   setState(GAME_STATES.PLAYING);
 }
 
@@ -174,6 +199,8 @@ window.addEventListener("keydown", (e) => {
     if (e.key === "2") startLevel("medium");
     if (e.key === "3") startLevel("hard");
   } else if (gameState.current === GAME_STATES.PLAYING && e.key === "Escape") {
+    setState(GAME_STATES.MENU);
+  } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE && (e.key === "Enter" || e.key === " ")) {
     setState(GAME_STATES.MENU);
   }
 });
@@ -291,6 +318,36 @@ function setState(newState) {
   gameState.current = newState;
 }
 
+function updateSurvivors(dt) {
+  let remaining = 0;
+
+  for (const s of survivors) {
+    if (s.rescued) {
+      if (s.rescueAnim > 0) {
+        s.rescueAnim = Math.max(0, s.rescueAnim - dt * 2.5);
+      }
+      continue;
+    }
+
+    const hitByBoomerang =
+      boomerang.active &&
+      Math.hypot(boomerang.x - s.x, boomerang.y - s.y) <= boomerang.radius + s.radius;
+    const hitByPlayer =
+      Math.hypot(player.x - s.x, player.y - s.y) <= player.radius + s.radius;
+
+    if (hitByBoomerang || hitByPlayer) {
+      s.rescued = true;
+      s.rescueAnim = 1;
+    } else {
+      remaining++;
+    }
+  }
+
+  if (survivors.length > 0 && remaining === 0) {
+    setState(GAME_STATES.LEVEL_COMPLETE);
+  }
+}
+
 function update(dt) {
   gameState.elapsedTime += dt;
 
@@ -300,6 +357,7 @@ function update(dt) {
     case GAME_STATES.PLAYING:
       updatePlayer(dt);
       updateBoomerang(dt);
+      updateSurvivors(dt);
       break;
     case GAME_STATES.PAUSED:
       break;
@@ -524,16 +582,83 @@ function drawBoomerang() {
   ctx.restore();
 }
 
+function drawSurvivors() {
+  for (const s of survivors) {
+    if (s.rescued && s.rescueAnim <= 0) continue;
+
+    ctx.save();
+    if (s.rescued) {
+      ctx.globalAlpha = s.rescueAnim;
+      ctx.translate(s.x, s.y - (1 - s.rescueAnim) * 28);
+      ctx.scale(1 + (1 - s.rescueAnim) * 0.4, 1 + (1 - s.rescueAnim) * 0.4);
+    } else {
+      const bob = Math.sin(gameState.elapsedTime * 4 + s.bobOffset) * 3;
+      ctx.translate(s.x, s.y + bob);
+
+      // Distress pulse ring
+      const pulse = (gameState.elapsedTime * 1.5 + s.bobOffset) % 1;
+      ctx.strokeStyle = `rgba(46, 196, 182, ${1 - pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius + pulse * 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // SOS label
+      ctx.fillStyle = "#90e0ef";
+      ctx.font = "bold 10px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SOS", 0, -s.radius - 8);
+    }
+
+    // Survivor body
+    ctx.fillStyle = "#2ec4b6";
+    ctx.strokeStyle = "#cbf3f0";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner heart/cross icon
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-2, -6, 4, 12);
+    ctx.fillRect(-6, -2, 12, 4);
+
+    ctx.restore();
+  }
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
-  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+  const rescuedCount = survivors.filter((s) => s.rescued).length;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
   ctx.font = "bold 18px Segoe UI, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText(`${level.name} — ${level.title} (ESC: Menu)`, 20, 32);
+  ctx.fillText(
+    `${level.name} — Rescued: ${rescuedCount}/${survivors.length} (ESC: Menu)`,
+    20,
+    32
+  );
 
+  drawSurvivors();
   drawAimPreview();
   drawBoomerang();
   drawPlayer();
+}
+
+function renderLevelComplete() {
+  renderPlaying();
+  ctx.fillStyle = "rgba(11, 19, 43, 0.78)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  ctx.fillStyle = "#2ec4b6";
+  ctx.font = "bold 40px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("ALL SURVIVORS RESCUED!", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 20);
+
+  ctx.fillStyle = "#e0e1dd";
+  ctx.font = "18px Segoe UI, sans-serif";
+  ctx.fillText("Press Enter or Space to return to Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 25);
 }
 
 function render() {
@@ -543,6 +668,8 @@ function render() {
     renderMenu();
   } else if (gameState.current === GAME_STATES.PLAYING) {
     renderPlaying();
+  } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
+    renderLevelComplete();
   }
 }
 
