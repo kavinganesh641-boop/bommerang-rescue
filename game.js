@@ -32,6 +32,20 @@ const player = {
   angle: 0,
 };
 
+const boomerang = {
+  active: false,
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  spin: 0,
+  radius: 14,
+  phase: "OUT",
+  distanceTraveled: 0,
+  maxRange: 300,
+  speed: 540,
+};
+
 const LEVEL_CONFIGS = [
   {
     id: "easy",
@@ -92,6 +106,7 @@ function startLevel(levelId) {
   player.x = GAME_WIDTH / 2;
   player.y = GAME_HEIGHT / 2;
   player.angle = 0;
+  boomerang.active = false;
   setState(GAME_STATES.PLAYING);
 }
 
@@ -112,12 +127,15 @@ canvas.addEventListener("mousemove", (e) => {
 });
 
 canvas.addEventListener("click", (e) => {
-  if (gameState.current !== GAME_STATES.MENU) return;
   const pos = getCanvasMousePos(e);
-  const cards = getMenuCardRects();
-  const clicked = cards.find((c) => isPointInRect(pos.x, pos.y, c));
-  if (clicked) {
-    startLevel(clicked.id);
+  if (gameState.current === GAME_STATES.MENU) {
+    const cards = getMenuCardRects();
+    const clicked = cards.find((c) => isPointInRect(pos.x, pos.y, c));
+    if (clicked) {
+      startLevel(clicked.id);
+    }
+  } else if (gameState.current === GAME_STATES.PLAYING && !boomerang.active) {
+    throwBoomerang(pos.x, pos.y);
   }
 });
 
@@ -136,6 +154,73 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   keys[e.key.toLowerCase()] = false;
 });
+
+function throwBoomerang(targetX, targetY) {
+  const dx = targetX - player.x;
+  const dy = targetY - player.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const nx = dx / dist;
+  const ny = dy / dist;
+
+  boomerang.active = true;
+  boomerang.x = player.x + nx * (player.radius + 6);
+  boomerang.y = player.y + ny * (player.radius + 6);
+  boomerang.vx = nx * boomerang.speed;
+  boomerang.vy = ny * boomerang.speed;
+  boomerang.spin = 0;
+  boomerang.phase = "OUT";
+  boomerang.distanceTraveled = 0;
+}
+
+function updateBoomerang(dt) {
+  if (!boomerang.active) return;
+
+  boomerang.spin += 20 * dt;
+
+  if (boomerang.phase === "OUT") {
+    // Subtle perpendicular curve for boomerang arc
+    const curve = 140 * dt;
+    const speed = Math.hypot(boomerang.vx, boomerang.vy) || 1;
+    const px = -boomerang.vy / speed;
+    const py = boomerang.vx / speed;
+    boomerang.vx += px * curve;
+    boomerang.vy += py * curve;
+
+    // Re-normalize to maintain consistent speed
+    const newSpeed = Math.hypot(boomerang.vx, boomerang.vy) || 1;
+    boomerang.vx = (boomerang.vx / newSpeed) * boomerang.speed;
+    boomerang.vy = (boomerang.vy / newSpeed) * boomerang.speed;
+
+    const stepX = boomerang.vx * dt;
+    const stepY = boomerang.vy * dt;
+    boomerang.x += stepX;
+    boomerang.y += stepY;
+    boomerang.distanceTraveled += Math.hypot(stepX, stepY);
+
+    const hitEdge =
+      boomerang.x <= boomerang.radius ||
+      boomerang.x >= GAME_WIDTH - boomerang.radius ||
+      boomerang.y <= boomerang.radius ||
+      boomerang.y >= GAME_HEIGHT - boomerang.radius;
+
+    if (boomerang.distanceTraveled >= boomerang.maxRange || hitEdge) {
+      boomerang.phase = "RETURN";
+    }
+  } else {
+    const dx = player.x - boomerang.x;
+    const dy = player.y - boomerang.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist <= player.radius + boomerang.radius) {
+      boomerang.active = false;
+      return;
+    }
+
+    const returnSpeed = boomerang.speed * 1.15;
+    boomerang.x += (dx / dist) * returnSpeed * dt;
+    boomerang.y += (dy / dist) * returnSpeed * dt;
+  }
+}
 
 function updatePlayer(dt) {
   let dx = 0;
@@ -171,6 +256,7 @@ function update(dt) {
       break;
     case GAME_STATES.PLAYING:
       updatePlayer(dt);
+      updateBoomerang(dt);
       break;
     case GAME_STATES.PAUSED:
       break;
@@ -336,6 +422,33 @@ function drawAimPreview() {
   ctx.restore();
 }
 
+function drawBoomerang() {
+  if (!boomerang.active) return;
+
+  ctx.save();
+  ctx.translate(boomerang.x, boomerang.y);
+  ctx.rotate(boomerang.spin);
+
+  ctx.strokeStyle = "#ffb703";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  ctx.beginPath();
+  ctx.moveTo(-12, -8);
+  ctx.quadraticCurveTo(4, 0, -12, 8);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#fb8500";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-10, -7);
+  ctx.quadraticCurveTo(2, 0, -10, 7);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
   ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
@@ -344,6 +457,7 @@ function renderPlaying() {
   ctx.fillText(`${level.name} — ${level.title} (ESC: Menu)`, 20, 32);
 
   drawAimPreview();
+  drawBoomerang();
   drawPlayer();
 }
 
