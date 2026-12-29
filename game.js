@@ -25,6 +25,7 @@ const keys = {};
 const mouse = { x: GAME_WIDTH / 2, y: GAME_HEIGHT / 2 };
 let survivors = [];
 let obstacles = [];
+let hazards = [];
 
 const player = {
   x: GAME_WIDTH / 2,
@@ -32,6 +33,7 @@ const player = {
   radius: 18,
   speed: 260,
   angle: 0,
+  hitFlash: 0,
 };
 
 const boomerang = {
@@ -183,11 +185,43 @@ function setupDefaultObstacles() {
   ];
 }
 
+function setupDefaultHazards() {
+  hazards = [
+    {
+      x: 160,
+      y: 440,
+      startX: 160,
+      startY: 440,
+      endX: 460,
+      endY: 440,
+      radius: 14,
+      speed: 130,
+      t: 0,
+      dir: 1,
+      stunnedTimer: 0,
+    },
+    {
+      x: 740,
+      y: 130,
+      startX: 740,
+      startY: 130,
+      endX: 740,
+      endY: 450,
+      radius: 14,
+      speed: 150,
+      t: 0,
+      dir: 1,
+      stunnedTimer: 0,
+    },
+  ];
+}
+
 function startLevel(levelId) {
   gameState.selectedLevel = levelId;
   player.x = GAME_WIDTH / 2;
   player.y = GAME_HEIGHT / 2;
   player.angle = 0;
+  player.hitFlash = 0;
   boomerang.active = false;
   boomerang.cooldown = 0;
   boomerang.isCharging = false;
@@ -195,6 +229,7 @@ function startLevel(levelId) {
   boomerang.catchFlash = 0;
 
   setupDefaultObstacles();
+  setupDefaultHazards();
   const count = levelId === "easy" ? 3 : levelId === "medium" ? 5 : 7;
   spawnSurvivors(count);
   setState(GAME_STATES.PLAYING);
@@ -364,6 +399,10 @@ function updateBoomerang(dt) {
 }
 
 function updatePlayer(dt) {
+  if (player.hitFlash > 0) {
+    player.hitFlash = Math.max(0, player.hitFlash - dt);
+  }
+
   let dx = 0;
   let dy = 0;
 
@@ -423,6 +462,50 @@ function updateSurvivors(dt) {
   }
 }
 
+function updateHazards(dt) {
+  for (const h of hazards) {
+    if (h.stunnedTimer > 0) {
+      h.stunnedTimer = Math.max(0, h.stunnedTimer - dt);
+    } else {
+      const segLen = Math.hypot(h.endX - h.startX, h.endY - h.startY) || 1;
+      h.t += ((h.speed * dt) / segLen) * h.dir;
+      if (h.t >= 1) {
+        h.t = 1;
+        h.dir = -1;
+      } else if (h.t <= 0) {
+        h.t = 0;
+        h.dir = 1;
+      }
+      h.x = h.startX + (h.endX - h.startX) * h.t;
+      h.y = h.startY + (h.endY - h.startY) * h.t;
+    }
+
+    // Boomerang stuns hazard on hit
+    if (
+      boomerang.active &&
+      h.stunnedTimer <= 0 &&
+      Math.hypot(boomerang.x - h.x, boomerang.y - h.y) <= boomerang.radius + h.radius
+    ) {
+      h.stunnedTimer = 1.6;
+      boomerang.phase = "RETURN";
+    }
+
+    // Hazard damages/knocks back player when active
+    if (
+      h.stunnedTimer <= 0 &&
+      player.hitFlash <= 0 &&
+      Math.hypot(player.x - h.x, player.y - h.y) <= player.radius + h.radius
+    ) {
+      player.hitFlash = 0.6;
+      const dx = player.x - h.x;
+      const dy = player.y - h.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      player.x += (dx / dist) * 28;
+      player.y += (dy / dist) * 28;
+    }
+  }
+}
+
 function update(dt) {
   gameState.elapsedTime += dt;
 
@@ -432,6 +515,7 @@ function update(dt) {
     case GAME_STATES.PLAYING:
       updatePlayer(dt);
       updateBoomerang(dt);
+      updateHazards(dt);
       updateSurvivors(dt);
       break;
     case GAME_STATES.PAUSED:
@@ -561,7 +645,7 @@ function drawPlayer() {
   ctx.fill();
 
   // Rescuer body
-  ctx.fillStyle = "#4cc9f0";
+  ctx.fillStyle = player.hitFlash > 0 ? "#e63946" : "#4cc9f0";
   ctx.strokeStyle = "#e0fbfc";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -739,6 +823,49 @@ function drawObstacles() {
   }
 }
 
+function drawHazards() {
+  for (const h of hazards) {
+    ctx.save();
+
+    // Patrol track line
+    ctx.strokeStyle = "rgba(230, 57, 70, 0.2)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(h.startX, h.startY);
+    ctx.lineTo(h.endX, h.endY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.translate(h.x, h.y);
+    const isStunned = h.stunnedTimer > 0;
+    const rot = isStunned ? 0 : gameState.elapsedTime * 6;
+    ctx.rotate(rot);
+
+    // Outer hazard spikes
+    ctx.strokeStyle = isStunned ? "#64748b" : "#ff4d6d";
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -h.radius - 4);
+      ctx.lineTo(0, h.radius + 4);
+      ctx.stroke();
+    }
+
+    // Core body
+    ctx.fillStyle = isStunned ? "#334155" : "#e63946";
+    ctx.strokeStyle = isStunned ? "#94a3b8" : "#ffb3c1";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, h.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
 function renderPlaying() {
   const level = LEVEL_CONFIGS.find((l) => l.id === gameState.selectedLevel);
   const rescuedCount = survivors.filter((s) => s.rescued).length;
@@ -752,6 +879,7 @@ function renderPlaying() {
   );
 
   drawObstacles();
+  drawHazards();
   drawSurvivors();
   drawAimPreview();
   drawBoomerang();
