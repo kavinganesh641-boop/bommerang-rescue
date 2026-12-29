@@ -34,6 +34,9 @@ const player = {
   speed: 260,
   angle: 0,
   hitFlash: 0,
+  health: 3,
+  maxHealth: 3,
+  invincibleTimer: 0,
 };
 
 const boomerang = {
@@ -336,6 +339,8 @@ function startLevel(levelId) {
 
   player.angle = 0;
   player.hitFlash = 0;
+  player.health = player.maxHealth;
+  player.invincibleTimer = 0;
   boomerang.active = false;
   boomerang.cooldown = 0;
   boomerang.isCharging = false;
@@ -399,6 +404,12 @@ window.addEventListener("keydown", (e) => {
     setState(GAME_STATES.MENU);
   } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE && (e.key === "Enter" || e.key === " ")) {
     setState(GAME_STATES.MENU);
+  } else if (gameState.current === GAME_STATES.GAME_OVER) {
+    if (e.key.toLowerCase() === "r") {
+      startLevel(gameState.selectedLevel);
+    } else if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
+      setState(GAME_STATES.MENU);
+    }
   }
 });
 
@@ -511,6 +522,9 @@ function updatePlayer(dt) {
   if (player.hitFlash > 0) {
     player.hitFlash = Math.max(0, player.hitFlash - dt);
   }
+  if (player.invincibleTimer > 0) {
+    player.invincibleTimer = Math.max(0, player.invincibleTimer - dt);
+  }
 
   let dx = 0;
   let dy = 0;
@@ -602,15 +616,22 @@ function updateHazards(dt) {
     // Hazard damages/knocks back player when active
     if (
       h.stunnedTimer <= 0 &&
-      player.hitFlash <= 0 &&
+      player.invincibleTimer <= 0 &&
       Math.hypot(player.x - h.x, player.y - h.y) <= player.radius + h.radius
     ) {
-      player.hitFlash = 0.6;
+      player.health = Math.max(0, player.health - 1);
+      player.hitFlash = 0.4;
+      player.invincibleTimer = 1.2;
+
       const dx = player.x - h.x;
       const dy = player.y - h.y;
       const dist = Math.hypot(dx, dy) || 1;
       player.x += (dx / dist) * 28;
       player.y += (dy / dist) * 28;
+
+      if (player.health <= 0) {
+        setState(GAME_STATES.GAME_OVER);
+      }
     }
   }
 }
@@ -744,6 +765,9 @@ function drawPlayer() {
   }
 
   ctx.save();
+  if (player.invincibleTimer > 0 && Math.floor(player.invincibleTimer * 15) % 2 === 0) {
+    ctx.globalAlpha = 0.4;
+  }
   ctx.translate(player.x, player.y);
   ctx.rotate(player.angle);
 
@@ -1016,6 +1040,21 @@ function renderLevelComplete() {
   ctx.fillText("Press Enter or Space to return to Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 25);
 }
 
+function renderGameOver() {
+  renderPlaying();
+  ctx.fillStyle = "rgba(11, 19, 43, 0.82)";
+  ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+  ctx.fillStyle = "#e63946";
+  ctx.font = "bold 44px Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("MISSION FAILED", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 24);
+
+  ctx.fillStyle = "#e0e1dd";
+  ctx.font = "18px Segoe UI, sans-serif";
+  ctx.fillText("Press [R] to Retry  •  [Enter / ESC] for Menu", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 24);
+}
+
 function render() {
   drawBackground();
 
@@ -1025,6 +1064,8 @@ function render() {
     renderPlaying();
   } else if (gameState.current === GAME_STATES.LEVEL_COMPLETE) {
     renderLevelComplete();
+  } else if (gameState.current === GAME_STATES.GAME_OVER) {
+    renderGameOver();
   }
 }
 
